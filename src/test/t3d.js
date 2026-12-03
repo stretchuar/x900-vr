@@ -1,0 +1,16 @@
+const {chromium}=require('/opt/npm-tools/node_modules/playwright');
+(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+ const p=await b.newPage({viewport:{width:1500,height:900}});const errs=[];p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+ await p.route('**/fonts.g*/**',r=>r.abort());
+ await p.goto('http://localhost:8765/index.html');await p.waitForTimeout(2500);
+ await p.click('#bLaunch');await p.waitForTimeout(1200);
+ console.log('src:',await p.textContent('#lxSrc'));
+ console.log('scenarios:',await p.$$eval('#lxScn option',o=>o.map(x=>x.textContent).join(' | ')));
+ await p.screenshot({path:'/tmp/a1.png'});
+ await p.click('.tabs button[data-t="cmp"]');await p.click('#lxCmpRun');await p.waitForTimeout(6000);
+ await p.screenshot({path:'/tmp/a2.png',clip:{x:1080,y:80,width:420,height:820}});
+ await p.click('tr[data-scn="10T B down"]');await p.waitForTimeout(2500);
+ await p.click('.tabs button[data-t="chk"]');await p.waitForTimeout(400);await p.screenshot({path:'/tmp/a3.png',clip:{x:1080,y:80,width:420,height:820}});
+ const [dl]=await Promise.all([p.waitForEvent('download',{timeout:15000}).catch(e=>null),p.click('#lxDl')]);
+ console.log('download:',dl?await dl.suggestedFilename():'none');
+ console.log('errors',errs);await b.close()})();

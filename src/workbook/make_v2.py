@@ -53,6 +53,8 @@ for r in M:
         c=ctr(NEAR[mid][0]);x=round(c[0]+NEAR[mid][1],2);y=round(c[1]+NEAR[mid][2],2);w,dd=4.0,2.4
     MACH.append([mid,d['Name'],'Y',d['Mode'],d['Area'],d['Shifts a day'],d['Days'] or ('Mon-Fri' if d['Shifts a day'] else ''),d['Operators per shift'],d['Crew group'],
                  d['Parallel stations'],d['Changeover default (min)'],d['Pool'],d['3D ids'],place,x,y,w,dd,h,d['Operator side'],d['Operator at (3D ids)'],'',d['Notes']])
+MACH+=[['WJP','Waterjet pool (WJ + WJ2)','Y','Pool','Production',2,'Mon-Fri',0,'',1,5,'','','Pool',None,None,None,None,None,'','','Second waterjet cell','Virtual machine: plan lines go to whichever cell is free'],
+       ['WJ2','Waterjet cell 2 (new)','Y','Replenish','Production',2,'Mon-Fri',1,'WJ2',1,5,'WJP','','Box',1022.6,673.95,4.5,3.5,2.6,'W','','Second waterjet cell','New equipment: drawn from Plan x/y, Width, Depth, Height']]
 MH=['MachineID','Name','Enabled','Mode','Area','Shifts a day','Days','Operators per shift','Crew group','Parallel stations','Changeover default (min)','Pool',
     '3D ids','Placement','Plan x (m)','Plan y (m)','Width x (m)','Depth y (m)','Height (m)','Operator side','Operator at (3D ids)','Scenario','Notes']
 
@@ -77,6 +79,7 @@ SCEN=[ # name, description, plan source, demand %, labour, unskilled %, auto-fil
  ('DP assembly 2 shifts','Kitting, DP Upper / Lower and packing on 2 shifts; temps fill the S2 crews','Rules',100,'As rostered',None,'Y',2,None,None),
  ('10T B down','10T press B out all week: the pool runs on press A only','Rules',100,'As rostered',None,'N',2,None,None),
  (VAR,'Route variant: UT B and C armrests covered on the Keber instead of the 10T','Rules',100,'As rostered',None,'N',2,None,None),
+ ('Second waterjet cell','Adds a new waterjet cell (WJ2) south of the existing one; both share the waterjet work as a pool','Rules',100,'As rostered',None,'Y',2,None,None),
  ('Explicit plan sheet','Uses the Plan sheet exactly as typed instead of PlanRules','Plan sheet',100,'As rostered',None,'N',2,None,None),
 ]
 SCH=['Scenario','Description','Plan source','Demand %','Labour','Unskilled share %','Auto-fill missing crew','Temp skill level','Sim week start date','Base scrap %']
@@ -90,6 +93,9 @@ OVR=[ # scenario, sheet, match column, match value, column, new value, note
  ('DP assembly 2 shifts','Machines','MachineID','DPL','Shifts a day',2,''),
  ('DP assembly 2 shifts','Machines','MachineID','PACK','Shifts a day',2,''),
  ('10T B down','Machines','MachineID','P10B','Enabled','N','Breakdown: no shifts available all week'),
+ ('Second waterjet cell','Machines','MachineID','WJ','Pool','WJP','WJ joins the new waterjet pool'),
+ ('Second waterjet cell','Routing','MachineID','WJ','MachineID','WJP','Every waterjet step goes to the pool (either cell)'),
+ ('Second waterjet cell','Tools','MachineID','WJ','MachineID','WJP','Fixtures can go on either cell'),
 ]
 OVH=['Scenario','Sheet','Match column','Match value','Change column','New value','Note']
 RULES=[ # PartID, Family, MachineID, Weekly qty, Pattern, Slots, Priority, Scenario, Notes

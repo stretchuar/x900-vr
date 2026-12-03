@@ -1,6 +1,9 @@
 """Builds index.html (3D/VR) and plan.html (2D) from src/. Run from the repo root: python3 src/build.py"""
-import json,os
+import json,os,subprocess
 R=os.path.dirname(os.path.abspath(__file__));D=os.path.join(R,'data')
+# refresh the built-in fallback copy of the workbook (same reader as the browser)
+try:subprocess.run(['node',os.path.join(R,'tools','embed.js')],check=True,env=dict(os.environ,XLSX_PATH=os.environ.get('XLSX_PATH','/tmp/xl/node_modules/xlsx')))
+except Exception as e:print('embed skipped:',e)
 def rd(p):return open(os.path.join(R,p),encoding='utf-8').read()
 dim=json.dumps(json.load(open(os.path.join(D,'dim.json'))),separators=(',',':')).replace('</','<\\/')
 P=rd('data/planP.b64').strip();L=rd('data/planL.b64').strip()

@@ -127,18 +127,21 @@ __LIBS__
 <div class="box glass" id="box" hidden></div>
 <div class="drawer glass" id="lxPanel" hidden>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Production launcher</h2><button id="lxClose" aria-label="Close the launcher" style="min-height:36px;padding:0 12px">Close ✕</button></div>
+  <div class="row"><label for="lxScn">Scenario</label><select id="lxScn"></select></div>
+  <p class="dim" id="lxScnDesc" style="margin:0 0 6px"></p>
   <div class="row"><label for="lxDay">Day</label><select id="lxDay"><option>Mon</option><option>Tue</option><option>Wed</option><option selected>Thu</option><option>Fri</option></select></div>
   <div class="row"><label for="lxShift">Shift</label><select id="lxShift"><option selected>S1</option><option>S2</option><option>S3</option></select></div>
-  <div class="row"><label for="lxLab">Labour</label><select id="lxLab"><option value="roster">As rostered</option><option value="u25">25% unskilled temps</option><option value="u50">50% unskilled temps</option><option value="new">New team, 1 trainer per crew</option></select></div>
-  <div class="ctl"><button id="lxGo">Launch shift</button><button id="lxPlay">Play / pause</button><button id="lxReset">Clear</button></div>
+  <div class="row"><label for="lxLab">Labour</label><select id="lxLab"><option value="scenario">From the scenario</option><option value="roster">As rostered</option><option value="u25">25% unskilled temps</option><option value="u50">50% unskilled temps</option><option value="new">New team, 1 trainer per crew</option></select></div>
+  <div class="ctl"><button id="lxGo">Launch shift</button><button id="lxPlay">Play / pause</button><button id="lxReset">Clear</button><button id="lxDl">Download results</button></div>
   <div class="row"><label for="lxSpeed">Speed</label><select id="lxSpeed"><option value="60">x60 (1 min = 1 s)</option><option value="300" selected>x300</option><option value="1200">x1200</option></select></div>
   <input type="range" id="lxScrub" min="0" max="1000" value="0" aria-label="Time through the shift">
   <div class="dim" id="lxClock">Pick a day and shift, then Launch.</div>
   <div id="lxBody"></div>
   <h2 style="margin-top:12px">Data</h2>
-  <p class="dim" id="lxSrc">Using the built-in example config (from the M&amp;I, CT file and JEA lists).</p>
-  <div class="row"><label for="lxFile">Load config workbook (.xlsx)</label><input type="file" id="lxFile" accept=".xlsx"></div>
-  <p class="dim"><a href="X900_Simulator_Config.xlsx">Download the config workbook</a> to edit it.</p>
+  <p class="dim" id="lxSrc">Loading the site workbook…</p>
+  <div class="ctl"><button id="lxSite">Use site workbook</button></div>
+  <div class="row"><label for="lxFile">Try a local workbook (.xlsx)</label><input type="file" id="lxFile" accept=".xlsx"></div>
+  <p class="dim"><a href="X900_Simulator_Config.xlsx">Download the control workbook</a>. Edit it, then replace X900_Simulator_Config.xlsx in the x900-vr repo: the 2D view, this view and the Quest all use it.</p>
 </div>
 <div id="joy" hidden><i></i></div>
 <div class="hint" id="hint"></div>
@@ -147,6 +150,7 @@ __LIBS__
 <script id="dim" type="application/json">__DIM__</script>
 <script id="cfg" type="application/json">__CONFIG__</script>
 <script>__SIM__</script>
+<script>__XCFG__</script>
 <script id="planP" type="text/plain">__PLANP__</script>
 <script id="planL" type="text/plain">__PLANL__</script>
 <script>
@@ -618,20 +622,28 @@ renderer.setAnimationLoop(function(now,frame){
   renderer.render(scene,camera);
 });
 /* ---------- production launcher: config workbook -> simulator -> 3D ---------- */
-var LX={cfg:CFG,run:null,res:null,simT:0,play:false,speed:300,day:'Thu',shift:'S1',labour:'roster',m3:{},used:{},shrink:{},people:new T.Group(),trol:new T.Group(),cons:null,live:false,tab:'plan'};
+var BASEDIM=DIM.machines.slice();
+var LX={raw:CFG,src:'the copy built into this page',scn:null,scns:[],R:null,cmp:null,run:null,res:null,simT:0,play:false,speed:300,day:'Thu',shift:'S1',labour:'scenario',m3:{},used:{},shrink:{},people:new T.Group(),trol:new T.Group(),cons:null,live:false,tab:'plan'};
 scene.add(LX.people,LX.trol);
-var STC={RUN:['RUNNING','#2fd17a'],CHG:['TOOL CHANGE','#ffb43a'],STARVED:['STARVED','#5aa9ff'],BLOCKED:['BLOCKED','#b48cff'],NOOP:['NO OPERATOR','#ff4d5e'],DONE:['PLAN DONE','#7fd8a8'],IDLE:['NOT IN PLAN','#8a9bb0']};
+var STC={RUN:['RUNNING','#2fd17a'],CHG:['TOOL CHANGE','#ffb43a'],STARVED:['STARVED','#5aa9ff'],BLOCKED:['BLOCKED','#b48cff'],NOOP:['NO OPERATOR','#ff4d5e'],DONE:['PLAN DONE','#7fd8a8'],DOWN:['DOWN','#ff4d5e'],IDLE:['IDLE','#8a9bb0']};
 var LVC={0:'#55606e',1:'#ff4d5e',2:'#ffb43a',3:'#2fd17a',4:'#8fe3ff'};
-function lxModel(){LX.model=XSim.prepare(LX.cfg,{labour:LX.labour});LX.m3={};
+function lxOpts(R){var o=Object.assign({},R.opts);if(LX.labour!=='scenario'){o.labour=LX.labour;o.frac=0}return o}
+function lxModel(){var R=LX.R=XCfg.resolve(LX.raw,LX.scn);LX.cfg=R.cfg;LX.model=XSim.prepare(R.cfg,lxOpts(R));LX.m3={};
   Object.keys(LX.model.machines).forEach(function(id){var m=LX.model.machines[id];m.ids3d.forEach(function(d,i){LX.m3[d]={mid:id,primary:i===0}})});}
+function lxSetRaw(raw,src){LX.raw=raw;LX.src=src;LX.scns=XCfg.scenarios(raw);LX.cmp=null;
+  if(!LX.scn||!LX.scns.some(function(x){return x.name===LX.scn})){LX.scn=XCfg.active(raw);var c=XCfg.control(raw);if(c['Default day'])LX.day=String(c['Default day']);if(c['Default shift'])LX.shift=String(c['Default shift'])}
+  $('lxScn').innerHTML=LX.scns.map(function(x){return '<option>'+esc(x.name)+'</option>'}).join('');$('lxSrc').innerHTML='Using '+src+'.';lxSync();lxBoxes();lxModel();if(LX.run)lxLaunch();lxConsoleDraw()}
+function lxBoxes(){var R=XCfg.resolve(LX.raw,LX.scn),bx=XCfg.boxes(R.cfg).filter(function(b){return !b.notional}),key=JSON.stringify(bx.map(function(b){return [b.id,b.box,b.h]}));
+  if(key===LX.boxKey)return;LX.boxKey=key;DIM.machines=BASEDIM.concat(bx);if(LX.built)buildAll()}
 function lxLaunch(){
   lxModel();var M=LX.model;
   LX.res=XSim.runWeek(M,{trace:{day:LX.day,shift:LX.shift}});LX.run=LX.res.traceShift;LX.simT=0;LX.live=!!(LX.run&&LX.run.trace&&LX.run.trace.length);
   // which machines are used this shift
   LX.used={};if(LX.run&&LX.run.mach)Object.keys(LX.run.mach).forEach(function(id){(M.machines[id]?M.machines[id].ids3d:[]).forEach(function(d){LX.used[d]=1})});
-  Object.keys(machines).forEach(function(d){LX.shrink[d]=LX.live&&!LX.used[d]?1:0});
+  LX.down={};var dn=(LX.cfg.__down||{})[LX.day+' '+LX.shift]||{};Object.keys(dn).forEach(function(id){(M.machines[id]?M.machines[id].ids3d:[]).forEach(function(d){LX.down[d]=id})});
+  Object.keys(machines).forEach(function(d){LX.shrink[d]=LX.live&&!LX.used[d]&&!LX.down[d]?1:0});
   lxPeople();lxPanel();Object.keys(boards).forEach(drawBoard);
-  $('lxClock').textContent=LX.live?'':'No production planned on '+LX.day+' '+LX.shift;
+  $('lxClock').textContent=LX.live?'':'No production planned on '+LX.day+' '+LX.shift;lxConsoleDraw();
 }
 function lxSnap(){if(!LX.live)return null;var tr=LX.run.trace,i=Math.min(tr.length-1,Math.floor(LX.simT/60));return tr[Math.max(0,i)]}
 function lxClock(t){var sh=LX.model.shifts[LX.day+' '+LX.shift],p=(sh&&sh.start||'06:00').split(':'),m=(+p[0])*60+(+p[1])+Math.floor(t/60);m=((m%1440)+1440)%1440;
@@ -643,7 +655,7 @@ function toolName(t){var q=LX.model.tools[t];return q?q.name:(t||'—')}
 function drawLive(id){
   var B=boards[id],x=B.ctx,map=LX.m3[id],sn=lxSnap(),sel=selected===id;
   var mid=map&&map.mid,M=LX.model,mm=mid&&M.machines[mid],d=sn&&mid&&sn.m[mid];
-  var stk=d?d.st:'IDLE',st=STC[stk]||STC.IDLE;
+  var stk=d?d.st:(LX.down&&LX.down[id]?'DOWN':'IDLE'),st=STC[stk]||STC.IDLE;
   x.clearRect(0,0,CW,CH);x.fillStyle='rgba(3,12,24,.92)';x.fillRect(0,0,CW,CH);
   x.lineWidth=sel?10:5;x.strokeStyle=sel?S.acc:st[1];x.strokeRect(5,5,CW-10,CH-10);x.fillStyle=st[1];x.fillRect(5,5,CW-10,14);
   var H='"Barlow Condensed","Arial Narrow",Arial,sans-serif',Mo='"IBM Plex Mono",monospace';
@@ -666,7 +678,7 @@ function drawLive(id){
     var el=Math.max(60,sn.t),oee=Math.round(100*(d.run||0)/el*(d.good/Math.max(1,d.good+d.scrap)));
     x.font='26px '+Mo;x.fillStyle='#7fa6c4';x.fillText('SCRAP',gx,446);x.fillText('OEE',gx+300,446);
     x.font='600 50px '+H;x.fillStyle=d.scrap?'#ffb43a':'#e8f6ff';x.fillText(String(d.scrap),gx,498);x.fillStyle=oee>=80?'#2fd17a':oee>=60?'#ffb43a':'#ff4d5e';x.fillText(oee+'%',gx+300,498);
-  }else{x.font='600 64px '+H;x.fillStyle='#8a9bb0';x.fillText('Not in this shift’s plan',36,380)}
+  }else{x.font='600 64px '+H;x.fillStyle=stk==='DOWN'?'#ff4d5e':'#8a9bb0';x.fillText(stk==='DOWN'?'Down in this scenario':'Not in this shift’s plan',36,380)}
   // crew + next change
   x.strokeStyle='rgba(143,227,255,.25)';x.lineWidth=2;x.beginPath();x.moveTo(36,530);x.lineTo(CW-36,530);x.stroke();
   var g=mm&&LX.run.crew&&LX.run.crew.groups[mm.crew],cs=g?g.people.map(function(p){return p.id+' L'+p.lv}).join('  '):'';
@@ -722,14 +734,23 @@ function lxTrolleys(){
 /* panel */
 function lxPanel(){
   var el=$('lxBody'),M=LX.model,R=LX.run;if(!el)return;
-  if(!R||!R.mach){el.innerHTML='<p>Nothing planned for this shift.</p>';return}
+  var sc=LX.scns.filter(function(x){return x.name===LX.scn})[0];$('lxScnDesc').textContent=sc?sc.description:'';
+  var tabs=[['plan','Plan'],['co','Tool changes'],['ppl','People'],['stk','Stocks'],['cmp','Compare'],['chk','Checks'+(LX.R&&LX.R.checks.some(function(c){return c.lvl==='warn'})?' ⚠':'')],['q','Questions']];
+  var tabH='<div class="tabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'" aria-pressed="'+(LX.tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div>';
+  function wire(){el.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){LX.tab=b.getAttribute('data-t');lxPanel()}});
+    var rb=$('lxCmpRun');if(rb)rb.onclick=function(){rb.disabled=true;rb.textContent='Running…';XCfg.compareAll(LX.raw,XSim,function(rows){LX.cmp=rows;lxPanel()},function(i,n){rb.textContent='Running '+i+' of '+n+'…'})};
+    el.querySelectorAll('tr[data-scn]').forEach(function(tr){tr.onclick=function(){LX.scn=tr.getAttribute('data-scn');lxSync();lxBoxes();lxLaunch();LX.play=true}})}
+  if(LX.tab==='cmp'||LX.tab==='chk'){var hh=tabH;
+    if(LX.tab==='cmp')hh+=(LX.cmp?XCfg.compareHtml(LX.cmp,LX.scn):'')+'<div class="ctl"><button id="lxCmpRun">'+(LX.cmp?'Run again':'Run every scenario for the week')+'</button></div>';
+    else hh+=XCfg.checksHtml(LX.R&&LX.R.checks);
+    el.innerHTML=hh;wire();return}
+  if(!R||!R.mach){el.innerHTML=tabH+'<p>Nothing planned for this shift in “'+esc(LX.scn)+'”.</p>';wire();return}
   var mids=Object.keys(R.mach),plan=0,good=0,scr=0,pp={};mids.forEach(function(id){var X=R.mach[id];if(!X.pool||!pp[X.pool])plan+=X.plan;if(X.pool)pp[X.pool]=1;good+=X.good;scr+=X.scrap});
   var need=0,have=0;Object.keys(R.crew.groups).forEach(function(g){need+=R.crew.groups[g].need;have+=R.crew.groups[g].people.length});
   var shortTxt=R.dem.filter(function(d){return d.short}).map(function(d){return d.part+' short '+d.short}).join(', ');
   var h='<div class="kpi"><div><b>'+mids.length+'</b>machines</div><div><b>'+R.co.length+'</b>tool changes</div><div><b>'+have+'/'+need+'</b>people</div><div><b>'+good+'</b>good / '+plan+'</div><div><b>'+scr+'</b>scrap</div></div>';
   if(shortTxt)h+='<p class="warn">Customer shortfall: '+esc(shortTxt)+'</p>';
-  var tabs=[['plan','Plan'],['co','Tool changes'],['ppl','People'],['stk','Stocks'],['q','Questions']];
-  h+='<div class="tabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'" aria-pressed="'+(LX.tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div>';
+  h+=tabH;
   if(LX.tab==='plan'){h+='<div class="tw"><table><tr><th>Machine</th><th>Part</th><th>Tool</th><th>Qty</th><th>Good</th></tr>';
     var seenPool={};mids.sort(function(a,b){return M.order.indexOf(a)-M.order.indexOf(b)}).forEach(function(id){var X=R.mach[id],lab=id;
       if(X.pool){if(seenPool[X.pool])return;seenPool[X.pool]=1;lab=X.pool+' ('+M.pools[X.pool].join(' + ')+')'}
@@ -739,14 +760,14 @@ function lxPanel(){
   if(LX.tab==='co'){h+=lxGantt();h+='<div class="tw"><table><tr><th>Time</th><th>Machine</th><th>From</th><th>To</th><th>Min</th></tr>'+R.co.map(function(c){return '<tr><td>'+lxClock(c.t0)+'</td><td>'+c.m+'</td><td>'+esc(c.from)+'</td><td>'+esc(c.to)+'</td><td>'+Math.round((c.t1-c.t0)/60)+'</td></tr>'}).join('')+'</table></div>'}
   if(LX.tab==='ppl'){Object.keys(R.crew.groups).forEach(function(g){var G=R.crew.groups[g];
       h+='<h4>'+esc(g)+' <span class="dim">'+G.people.length+' of '+G.need+(G.short?' · <span class="lowc">short '+G.short+'</span>':'')+' · CT x'+G.ct.toFixed(2)+'</span></h4><div class="ppl">'+
-        G.people.map(function(p){return '<span class="pp" style="border-color:'+LVC[p.lv]+'"><b style="color:'+LVC[p.lv]+'">L'+p.lv+'</b> '+p.id+'<i>'+esc(p.type)+(p.home!==g&&p.home?' · from '+esc(p.home):'')+'</i></span>'}).join('')+'</div>'});
+        G.people.map(function(p){return '<span class="pp" style="border-color:'+LVC[p.lv]+(p.auto?';border-style:dashed':'')+'"><b style="color:'+LVC[p.lv]+'">L'+p.lv+'</b> '+p.id+'<i>'+esc(p.type)+(p.home!==g&&p.home?' · from '+esc(p.home):'')+'</i></span>'}).join('')+'</div>'});
     h+='<p class="dim">Not used this shift: '+(R.crew.idle.join(', ')||'nobody')+'. Levels: <span style="color:'+LVC[1]+'">1 training</span>, <span style="color:'+LVC[2]+'">2 competent</span>, <span style="color:'+LVC[3]+'">3 skilled</span>, <span style="color:'+LVC[4]+'">4 trainer</span>.</p>'}
   if(LX.tab==='stk')h+=lxStockChart();
-  if(LX.tab==='q'){h+='<ol class="ql">'+(LX.cfg.Questions||[]).map(function(q){return '<li><b>'+esc(q.Topic||'')+'</b> '+esc(q.Question||'')+(q['Your answer']?'<br><span class="okc">'+esc(q['Your answer'])+'</span>':'')+'</li>'}).join('')+'</ol>'}
-  el.innerHTML=h;el.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){LX.tab=b.getAttribute('data-t');lxPanel()}});
+  if(LX.tab==='q'){h+='<ol class="ql">'+(LX.raw.Questions||[]).map(function(q){return '<li><b>'+esc(q.Topic||'')+'</b> '+esc(q.Question||'')+(q['Your answer']?'<br><span class="okc">'+esc(q['Your answer'])+'</span>':'')+'</li>'}).join('')+'</ol>'}
+  el.innerHTML=h;wire();
 }
 function lxGantt(){var R=LX.run,mids=Object.keys(R.mach),T=R.net*60,w=300,rh=14,h=mids.length*rh+22,s='<svg viewBox="0 0 '+(w+70)+' '+h+'" class="gantt" role="img" aria-label="Machine states through the shift">';
-  var col={RUN:'#2fd17a',CHG:'#ffb43a',STARVED:'#5aa9ff',BLOCKED:'#b48cff',NOOP:'#ff4d5e',DONE:'#2b4a5c',IDLE:'#1d2a36'};
+  var col={RUN:'#2fd17a',CHG:'#ffb43a',STARVED:'#5aa9ff',BLOCKED:'#b48cff',NOOP:'#ff4d5e',DOWN:'#a3202e',DONE:'#2b4a5c',IDLE:'#1d2a36'};
   mids.forEach(function(id,i){var y=i*rh+4,prev=null,x0=0;s+='<text x="0" y="'+(y+10)+'">'+id+'</text>';
     R.trace.forEach(function(sn,k){var st=sn.m[id]?sn.m[id].st:'IDLE';if(st!==prev){if(prev!==null)s+='<rect x="'+(70+x0*w/R.trace.length)+'" y="'+y+'" width="'+((k-x0)*w/R.trace.length+.3)+'" height="'+(rh-3)+'" fill="'+col[prev]+'"/>';prev=st;x0=k}});
     s+='<rect x="'+(70+x0*w/R.trace.length)+'" y="'+y+'" width="'+((R.trace.length-x0)*w/R.trace.length)+'" height="'+(rh-3)+'" fill="'+col[prev]+'"/>'});
@@ -771,24 +792,24 @@ function lxConsole(){
   var c=document.createElement('canvas');c.width=1024;c.height=420;var tex=new T.CanvasTexture(c);
   var mesh=new T.Mesh(new T.PlaneGeometry(2.2,.9),new T.MeshBasicMaterial({map:tex,transparent:true,side:T.DoubleSide,depthWrite:false}));mesh.renderOrder=8;mesh.userData.console=1;
   var w=W(1003,689,1.45);mesh.position.set(w[0],1.45,w[2]);mesh.rotation.y=-Math.PI/2+.0;scene.add(mesh);pickList.push(mesh);LX.cons={mesh:mesh,ctx:c.getContext('2d'),tex:tex};lxConsoleDraw()}
-var CB=[['◀ SHIFT',20,'prev'],['SHIFT ▶',220,'next'],['▶ / ❚❚',420,'play'],['SPEED',620,'speed'],['LABOUR',820,'lab']];
+var CB=[['◀ SHIFT',20,'prev'],['SHIFT ▶',220,'next'],['▶ / ❚❚',420,'play'],['SPEED',620,'speed'],['SCENARIO',820,'scn']];
 function lxConsoleDraw(){if(!LX.cons)return;var x=LX.cons.ctx;x.clearRect(0,0,1024,420);x.fillStyle='rgba(3,12,24,.9)';x.fillRect(0,0,1024,420);x.strokeStyle=S.acc;x.lineWidth=6;x.strokeRect(3,3,1018,414);
   var H='"Barlow Condensed","Arial Narrow",Arial,sans-serif';x.fillStyle='#fff';x.font='600 58px '+H;x.fillText('PRODUCTION LAUNCHER',28,72);
-  x.font='500 42px '+H;x.fillStyle='#cfefff';x.fillText(LX.day+' '+LX.shift+'  ·  '+(LX.live?lxClock(LX.simT):'—')+'  ·  x'+LX.speed+'  ·  '+({roster:'as rostered',u25:'25% unskilled',u50:'50% unskilled',new:'new team'})[LX.labour],28,136);
+  x.font='500 42px '+H;x.fillStyle='#cfefff';x.fillText(LX.day+' '+LX.shift+'  ·  '+(LX.live?lxClock(LX.simT):'—')+'  ·  x'+LX.speed,28,136);x.fillStyle=S.acc;x.font='600 40px '+H;x.fillText(String(LX.scn||'').toUpperCase().slice(0,44),28,196);
   var R=LX.run;if(R&&R.mach){var g=0,p=0;Object.keys(R.mach).forEach(function(id){g+=R.mach[id].good;p+=R.mach[id].plan});x.fillStyle='#7fa6c4';x.font='32px "IBM Plex Mono",monospace';
-    x.fillText(Object.keys(R.mach).length+' machines · '+R.co.length+' tool changes · good '+g+'/'+p,28,190)}
-  CB.forEach(function(b){x.fillStyle='rgba(143,227,255,.12)';x.fillRect(b[1],250,184,130);x.strokeStyle='#8fe3ff';x.lineWidth=3;x.strokeRect(b[1],250,184,130);
-    x.fillStyle=b[2]==='play'&&LX.play?S.acc:'#fff';x.font='600 40px '+H;x.textAlign='center';x.fillText(b[0],b[1]+92,328);x.textAlign='left'});
+    x.fillText(Object.keys(R.mach).length+' machines · '+R.co.length+' tool changes · good '+g+'/'+p,28,238)}
+  CB.forEach(function(b){x.fillStyle='rgba(143,227,255,.12)';x.fillRect(b[1],262,184,130);x.strokeStyle='#8fe3ff';x.lineWidth=3;x.strokeRect(b[1],262,184,130);
+    x.fillStyle=b[2]==='play'&&LX.play?S.acc:'#fff';x.font='600 40px '+H;x.textAlign='center';x.fillText(b[0],b[1]+92,340);x.textAlign='left'});
   LX.cons.tex.needsUpdate=true}
-function lxConsoleClick(uv){var px=uv.x*1024,py=(1-uv.y)*420;if(py<250||py>380)return;var b=CB.find(function(b){return px>=b[1]&&px<=b[1]+184});if(!b)return;lxAct(b[2])}
+function lxConsoleClick(uv){var px=uv.x*1024,py=(1-uv.y)*420;if(py<262||py>392)return;var b=CB.find(function(b){return px>=b[1]&&px<=b[1]+184});if(!b)return;lxAct(b[2])}
 function lxAct(a){var SL=[];XSim.DAYS.forEach(function(d){['S1','S2'].forEach(function(s){var sh=LX.model.shifts[d+' '+s];if(sh&&sh.net)SL.push(d+' '+s)})});
   var i=SL.indexOf(LX.day+' '+LX.shift);
   if(a==='prev'||a==='next'){i=(i+(a==='next'?1:-1)+SL.length)%SL.length;var k=SL[i].split(' ');LX.day=k[0];LX.shift=k[1];lxSync();lxLaunch();LX.play=true}
   if(a==='play'){if(!LX.live)lxLaunch();LX.play=!LX.play}
   if(a==='speed'){var sp=[60,300,1200];LX.speed=sp[(sp.indexOf(LX.speed)+1)%3];lxSync()}
-  if(a==='lab'){var ls=['roster','u25','u50','new'];LX.labour=ls[(ls.indexOf(LX.labour)+1)%4];lxSync();lxLaunch()}
+  if(a==='scn'&&LX.scns.length){var ix=LX.scns.map(function(x){return x.name}).indexOf(LX.scn);LX.scn=LX.scns[(ix+1)%LX.scns.length].name;lxSync();lxBoxes();lxLaunch();LX.play=true}
   lxConsoleDraw()}
-function lxSync(){$('lxDay').value=LX.day;$('lxShift').value=LX.shift;$('lxLab').value=LX.labour;$('lxSpeed').value=String(LX.speed)}
+function lxSync(){$('lxScn').value=LX.scn;$('lxDay').value=LX.day;$('lxShift').value=LX.shift;$('lxLab').value=LX.labour;$('lxSpeed').value=String(LX.speed)}
 function pickHit(h){if(h.length&&h[0].object.userData.console){lxConsoleClick(h[0].uv);return}select(h.length?h[0].object.userData.id:null)}
 
 /* tick: called every frame */
@@ -802,29 +823,33 @@ function lxTick(dt){
   if(tick%15===0){$('lxClock').textContent=lxClock(LX.simT)+'  ·  '+Math.round(100*LX.simT/(LX.run.net*60))+'% of shift';var sc=$('lxScrub');if(sc&&document.activeElement!==sc)sc.value=String(Math.round(1000*LX.simT/(LX.run.net*60)))}
   if(tick%20===0){lxTrolleys();lxConsoleDraw();if(LX.tab==='co'&&!$('lxPanel').hidden)lxPanel()}
 }
-function lxLoadXlsx(file){
-  function go(){var fr=new FileReader();fr.onload=function(){try{var wb=XLSX.read(new Uint8Array(fr.result),{type:'array',cellDates:true}),cfg={};
-      wb.SheetNames.forEach(function(n){if(n==='README'||n==='Lists')return;var rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:null,raw:true});
-        cfg[n]=rows.map(function(r){var o={};Object.keys(r).forEach(function(k){var v=r[k];if(v==null||v==='')return;if(v instanceof Date)v=v.toISOString().slice(0,10);o[String(k).trim()]=v});return o}).filter(function(o){return Object.keys(o).length})});
-      LX.cfg=cfg;$('lxSrc').textContent='Loaded '+file.name;lxLaunch()}catch(e){$('lxSrc').textContent='Could not read that workbook: '+e.message}};fr.readAsArrayBuffer(file)}
-  if(window.XLSX)go();else{var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=go;s.onerror=function(){$('lxSrc').textContent='The spreadsheet reader did not load. Check the connection.'};document.head.appendChild(s)}
-}
+function lxLoadXlsx(file){$('lxSrc').textContent='Reading '+file.name+'…';
+  XCfg.fileWorkbook(file,function(raw){var kept=XCfg.localSet(file.name,raw);lxSetRaw(raw,'<b>'+esc(file.name)+'</b> (a local file'+(kept?', kept in this browser until you choose Use site workbook':'')+')');lxLaunch()},
+    function(e){$('lxSrc').textContent='Could not read that workbook: '+(e&&e.message||e)})}
+function lxSite(){XCfg.siteWorkbook(function(raw,lm){lxSetRaw(raw,'the <b>site workbook</b>'+(lm?' (updated '+new Date(lm).toLocaleString()+')':''))},
+  function(){if(!LX.R)lxSetRaw(CFG,'the copy built into this page');$('lxSrc').innerHTML='Using the copy built into this page (the site workbook could not be read here).'})}
 (function(){
   function lxTop(){var bar=$('bLaunch').getBoundingClientRect();document.documentElement.style.setProperty('--lxTop',Math.round(bar.bottom+8)+'px')}
   function lxShow(on){var p=$('lxPanel');p.hidden=!on;$('bLaunch').setAttribute('aria-pressed',on);if(on){lxTop();if(!LX.run)lxLaunch()}}
   $('bLaunch').onclick=function(){lxShow($('lxPanel').hidden)};
   $('lxClose').onclick=function(){lxShow(false)};
   window.addEventListener('resize',lxTop);
-  $('lxGo').onclick=function(){LX.day=$('lxDay').value;LX.shift=$('lxShift').value;LX.labour=$('lxLab').value;lxLaunch();LX.play=true};
+  $('lxGo').onclick=function(){LX.scn=$('lxScn').value;LX.day=$('lxDay').value;LX.shift=$('lxShift').value;LX.labour=$('lxLab').value;lxBoxes();lxLaunch();LX.play=true};
+  $('lxScn').onchange=function(){LX.scn=this.value;lxBoxes();lxLaunch();LX.play=true};
+  $('lxDl').onclick=function(){var b=this;b.disabled=true;b.textContent='Preparing…';XCfg.needXLSX(function(){try{var r=XCfg.runScenario(LX.raw,LX.scn,XSim,LX.labour!=='scenario'?{labour:LX.labour,frac:0}:null);XCfg.download(LX.scn,r.M,r.W,r.S,r.R.checks)}catch(e){$('lxClock').textContent='Download failed: '+e.message}
+    b.disabled=false;b.textContent='Download results'})};
+  $('lxSite').onclick=function(){XCfg.localClear();lxSite()};
   $('lxPlay').onclick=function(){lxAct('play')};
   $('lxSpeed').onchange=function(){LX.speed=+this.value};
   $('lxReset').onclick=function(){LX.live=false;LX.run=null;LX.play=false;Object.keys(LX.shrink).forEach(function(k){LX.shrink[k]=0});lxPeople();LX.trol.visible=false;Object.keys(boards).forEach(drawBoard);$('lxBody').innerHTML='';$('lxClock').textContent='Back to the example boards'};
   $('lxScrub').oninput=function(){if(!LX.live)return;LX.simT=(+this.value)/1000*LX.run.net*60;LX.play=false;Object.keys(boards).forEach(drawBoard);lxTrolleys()};
   $('lxFile').onchange=function(){if(this.files[0])lxLoadXlsx(this.files[0])};
-  lxModel();lxConsole();
+  var loc=XCfg.localGet();
+  if(loc&&loc.raw)lxSetRaw(loc.raw,'<b>'+esc(loc.name)+'</b> (a local file loaded '+new Date(loc.time).toLocaleString()+')');else{lxSetRaw(CFG,'the copy built into this page');lxSite()}
+  lxConsole();
 })();
 
-buildAll();hint();
+LX.built=true;buildAll();hint();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){buildAll()});
 window.__viewer={select:select,setMode:setMode,orb:orb,machines:machines,fat:FAT,camera:camera,walk:walk,keys:keys,colBoxes:colBoxes,DIM:DIM,OX:OX,OY:OY};
 })();

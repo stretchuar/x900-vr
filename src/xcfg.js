@@ -66,6 +66,10 @@ function resolve(raw,name){
     var k=str(r.Day)+' '+str(r.Shift);if(!(k in av[id])){warn('MachineCalendar: bad day/shift '+k);return}av[id][k]=yes(r.Available,true)&&(shifts[k]||0)>0});
   Object.keys(pools).forEach(function(p){if(!av[p])av[p]={};Object.keys(av[pools[p][0]]).forEach(function(k){av[p][k]=pools[p].some(function(x){return av[x][k]})})});
   cfg.__avail=av;
+  // machines that are down (Enabled = N, or a calendar row says not available) - the views show them in red instead of flattening them
+  var down={};Object.keys(mach).forEach(function(id){if(!yes(mach[id].Enabled,true))DAYS.forEach(function(d){SH.forEach(function(s){(down[d+' '+s]=down[d+' '+s]||{})[id]=1})})});
+  (cfg.MachineCalendar||[]).forEach(function(r){if(!yes(r.Available,true)&&mach[str(r.MachineID)]){var k=str(r.Day)+' '+str(r.Shift);(down[k]=down[k]||{})[str(r.MachineID)]=1}});
+  cfg.__down=down;
   function slotIdx(k){var a=k.split(' ');return DAYS.indexOf(a[0])*3+SH.indexOf(a[1])}
   function slotsOf(m){return DAYS.reduce(function(o,d){SH.forEach(function(s){if(av[m]&&av[m][d+' '+s])o.push(d+' '+s)});return o},[])}
   // 7. references
@@ -162,6 +166,37 @@ function resultsWorkbook(name,M,W,SUM,checks){var X=XL(),wb=X.utils.book_new();
   add('Checks',(checks||[]).map(function(c){return {Level:c.lvl,Message:c.msg}}));
   return wb}
 
-var XCfg={fromXlsx:fromXlsx,scenarios:scenarios,active:active,control:control,resolve:resolve,boxes:boxes,summary:summary,resultsWorkbook:resultsWorkbook};
+
+/* ---------------------------------------------------------------- shared helpers for the views */
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function runScenario(raw,name,XSim,over){var R=resolve(raw,name),o=Object.assign({},R.opts,over||{}),M=XSim.prepare(R.cfg,o),W=XSim.runWeek(M);return {R:R,M:M,W:W,S:summary(M,W)}}
+function compareAll(raw,XSim,done,step){var names=scenarios(raw).map(function(s){return s.name}),out=[],i=0;
+  (function next(){if(i>=names.length){done(out);return}var n=names[i++];try{var r=runScenario(raw,n,XSim);out.push({name:n,S:r.S,warn:r.R.checks.filter(function(c){return c.lvl==='warn'}).length})}catch(e){out.push({name:n,err:String(e)})}
+    if(step)step(i,names.length);setTimeout(next,0)})()}
+function pct(x){return Math.round(x*1000)/10+'%'}
+function compareHtml(rows,activeName){
+  var h='<div class="tw"><table class="cmp"><tr><th>Scenario</th><th>Plan met</th><th>Customer short</th><th>Tool changes</th><th>Bottleneck</th><th>Heads S1 / S2 / S3</th></tr>';
+  var base=rows[0]&&rows[0].S;
+  rows.forEach(function(r){if(r.err){h+='<tr><td>'+esc(r.name)+'</td><td colspan="5" class="lowc">'+esc(r.err)+'</td></tr>';return}var S=r.S,d=base?S.att-base.att:0;
+    var hd=['S1','S2','S3'].map(function(k){var x=S.heads[k];return x?(x.need+(x.auto?'<span class="lowc">+'+x.auto+'t</span>':'')):'–'}).join(' / ');
+    h+='<tr data-scn="'+esc(r.name)+'" class="'+(r.name===activeName?'on':'')+'"><td><b>'+esc(r.name)+'</b>'+(r.warn?' <span class="lowc">'+r.warn+'⚠</span>':'')+'</td><td>'+pct(S.att)+(r!==rows[0]&&Math.abs(d)>.0005?' <span class="'+(d>0?'okc':'lowc')+'">'+(d>0?'+':'')+Math.round(d*1000)/10+'</span>':'')+'</td>'+
+      '<td class="'+(S.short?'lowc':'okc')+'">'+S.short+' / '+S.demQty+'</td><td>'+S.co+' <span class="dim">('+Math.round(S.coMin/60)+' h)</span></td><td>'+(S.bottleneck?esc(S.bottleneck.id)+' '+Math.round(S.bottleneck.run*100)+'%':'')+'</td><td>'+hd+'</td></tr>'});
+  return h+'</table></div><p class="dim">Whole week (Mon S1 to Fri S2) for each scenario. Plan met = good car-set steps / planned; the change is against the first scenario. Heads = most needed in one shift; +nt = temps auto-filled. Tap a row to switch to it.</p>'}
+function checksHtml(checks){if(!checks||!checks.length)return '<p class="okc">No problems found in the workbook for this scenario.</p>';
+  var w=checks.filter(function(c){return c.lvl==='warn'}),i=checks.filter(function(c){return c.lvl!=='warn'});
+  return (w.length?'<h4 class="lowc">'+w.length+' to look at</h4><ul class="ql">'+w.map(function(c){return '<li>'+esc(c.msg)+'</li>'}).join('')+'</ul>':'<p class="okc">No problems found.</p>')+
+    (i.length?'<h4>What this scenario changes</h4><ul class="ql">'+i.map(function(c){return '<li>'+esc(c.msg)+'</li>'}).join('')+'</ul>':'')}
+function download(name,M,W,S,checks){var X=XL();var wb=resultsWorkbook(name,M,W,S,checks);X.writeFile(wb,'X900_results_'+name.replace(/[^\w+-]+/g,'_')+'.xlsx')}
+/* where the workbook comes from: a file loaded in this browser, the site copy, or the copy built into the page */
+var LS='x900-cfg-local';
+function localGet(){try{var j=localStorage.getItem(LS);return j?JSON.parse(j):null}catch(e){return null}}
+function localSet(name,raw){try{localStorage.setItem(LS,JSON.stringify({name:name,time:Date.now(),raw:raw}));return true}catch(e){return false}}
+function localClear(){try{localStorage.removeItem(LS)}catch(e){}}
+function needXLSX(cb,err){if(XL()){cb();return}var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=cb;s.onerror=err||function(){};document.head.appendChild(s)}
+function siteWorkbook(cb,err){needXLSX(function(){fetch('X900_Simulator_Config.xlsx?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);
+    var lm=r.headers.get('last-modified');return r.arrayBuffer().then(function(b){cb(fromXlsx(b),lm)})}).catch(function(e){if(err)err(e)})},err)}
+function fileWorkbook(file,cb,err){needXLSX(function(){var fr=new FileReader();fr.onload=function(){try{cb(fromXlsx(fr.result))}catch(e){if(err)err(e)}};fr.readAsArrayBuffer(file)},err)}
+
+var XCfg={runScenario:runScenario,compareAll:compareAll,compareHtml:compareHtml,checksHtml:checksHtml,download:download,localGet:localGet,localSet:localSet,localClear:localClear,needXLSX:needXLSX,siteWorkbook:siteWorkbook,fileWorkbook:fileWorkbook,fromXlsx:fromXlsx,scenarios:scenarios,active:active,control:control,resolve:resolve,boxes:boxes,summary:summary,resultsWorkbook:resultsWorkbook};
 if(typeof module!=='undefined')module.exports=XCfg;else root.XCfg=XCfg;
 })(typeof window!=='undefined'?window:this);
