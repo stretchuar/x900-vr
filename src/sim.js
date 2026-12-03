@@ -43,7 +43,8 @@ function prepare(cfg,scn){
     if(!/temp|new/i.test(p.type)||!p.start)return;var w=(wk0-Date.parse(p.start))/6048e5;if(!(w>0))return;
     Object.keys(p.sk).forEach(function(m){var l=p.sk[m];if(!l)return;var left=w;while(l<3&&M.levels[l]&&M.levels[l].next>0&&left>=M.levels[l].next){left-=M.levels[l].next;l++}p.sk[m]=l});p.aged=Math.round(w)});
   var mode=scn.labour||'roster';
-  if(mode!=='roster'){var frac=mode==='u25'?.25:mode==='u50'?.5:1,byHome={},k=0;
+  M.autofill=!!scn.autofill;M.tempLevel=scn.tempLevel==null?2:scn.tempLevel;M.avail=cfg.__avail||null;
+  if(mode!=='roster'){var frac=mode==='share'?Math.max(0,Math.min(1,scn.frac||0)):mode==='u25'?.25:mode==='u50'?.5:1,byHome={},k=0;
     M.people.forEach(function(p){if(p.home==='FLOAT')return;var g=p.home;byHome[g]=(byHome[g]||0)+1;
       var keepTrainer=mode==='new'&&byHome[g]===1;
       if(keepTrainer){Object.keys(p.sk).forEach(function(m){if(p.sk[m])p.sk[m]=4});return}
@@ -71,8 +72,9 @@ function start(M,k,p){var s=M.stockStart[k+'|'+p];if(s!=null)return s;var d=M.st
 function stockMax(M,k){var d=M.stocks[k];return d?d.max:null}
 
 /* crews: who works where this shift */
+function avail(M,id,day,shift){var a=M.avail&&M.avail[id];return !a||!!a[day+' '+shift]}
 function crews(M,day,shift,rows){
-  var need={},mach={};rows.forEach(function(r){if(M.pools[r.m])M.pools[r.m].forEach(function(x){mach[x]=1});else mach[r.m]=1});
+  var need={},mach={};rows.forEach(function(r){if(M.pools[r.m])M.pools[r.m].forEach(function(x){if(avail(M,x,day,shift))mach[x]=1});else if(avail(M,r.m,day,shift))mach[r.m]=1});
   Object.keys(mach).forEach(function(id){var m=M.machines[id];if(!m)return;need[m.crew]=(need[m.crew]||0)+m.ops});
   // pull/1-shift machines with demand rows count too
   var pool=M.people.filter(function(p){return p.shift===shift}),used={},out={};
@@ -84,11 +86,12 @@ function crews(M,day,shift,rows){
     home.forEach(function(p){if(c.length<G.n){c.push(p);used[p.id]=1}});
     if(c.length<G.n){pool.filter(function(p){return !used[p.id]&&lv(p,G.ms)>0}).sort(function(a,b){return (a.home==='FLOAT')-(b.home==='FLOAT')||lv(b,G.ms)-lv(a,G.ms)})
       .forEach(function(p){if(c.length<G.n){c.push(p);used[p.id]=1}})}
+    var auto=0;if(M.autofill)while(c.length<G.n){auto++;var tp={id:'TMP-'+G.g+'-'+shift+'-'+auto,type:'Agency temp (auto-fill)',home:G.ms[0],sk:{},auto:true};G.ms.forEach(function(m){tp.sk[m]=M.tempLevel});c.push(tp)}
     var ctf=0,scf=0,cof=0,trainer=false;c.forEach(function(p){var L=M.levels[lv(p,G.ms)]||M.levels[3];ctf+=L.ct;scf+=L.scrap;cof+=L.co;if(lv(p,G.ms)>=4)trainer=true});
     var n=c.length;ctf=n?ctf/n:1;scf=n?scf/n:1;cof=n?cof/n:1;
     var learners=c.filter(function(p){return lv(p,G.ms)===1}).length;if(learners&&!trainer){ctf*=1.25;scf*=1.3}
     var ratio=G.n?n/G.n:1;
-    out[G.g]={need:G.n,people:c.map(function(p){return {id:p.id,lv:lv(p,G.ms),type:p.type,home:p.home,scn:!!p.scn}}),ct:ctf/Math.max(.25,Math.min(1,ratio)),scrap:scf,co:cof,stopped:G.n>0&&n===0,short:Math.max(0,G.n-n)}});
+    out[G.g]={need:G.n,auto:auto,people:c.map(function(p){return {id:p.id,lv:lv(p,G.ms),type:p.type,home:p.home,scn:!!p.scn,auto:!!p.auto}}),ct:ctf/Math.max(.25,Math.min(1,ratio)),scrap:scf,co:cof,stopped:G.n>0&&n===0,short:Math.max(0,G.n-n)}});
   var idle=pool.filter(function(p){return !used[p.id]}).map(function(p){return p.id});
   return {groups:out,idle:idle};
 }
@@ -99,11 +102,12 @@ function runShift(M,st,day,shift,trace){
   var dem=M.demand.filter(function(r){return r.day===day&&r.shift===shift}).map(function(d){return Object.assign({acc:0,got:0,short:0},d)});
   if(!T){res.idle=true;return res}
   var C=crews(M,day,shift,rows);res.crew=C;
-  var ms={};function mk(id){return ms[id]=ms[id]||{rows:[],busy:0,phase:null,st:'IDLE',t:{RUN:0,CHG:0,STARVED:0,BLOCKED:0,NOOP:0,IDLE:0,DONE:0},good:0,scrap:0,plan:0,cyc:null}}
+  var ms={};function mk(id){return ms[id]=ms[id]||{rows:[],busy:0,phase:null,st:'IDLE',t:{RUN:0,CHG:0,STARVED:0,BLOCKED:0,NOOP:0,IDLE:0,DONE:0,DOWN:0},good:0,scrap:0,plan:0,cyc:null}}
   rows.forEach(function(r){var s=stepFor(M,r);if(!s){M.warn.push('No routing step for '+r.part+' on '+r.m+' ('+r.tool+')');return}
     var R={r:r,s:s,done:0,wip:0,scrap:0};
-    if(M.pools[r.m]){M.pools[r.m].forEach(function(x){var X=mk(x);X.rows.push(R);X.plan+=r.qty;X.pool=r.m})}  // pool lines are shared by the members
-    else{var X=mk(r.m);X.rows.push(R);X.plan+=r.qty}});
+    if(M.pools[r.m]){var mem=M.pools[r.m].filter(function(x){return avail(M,x,day,shift)});var dn=!mem.length;if(dn)mem=[M.pools[r.m][0]];
+      mem.forEach(function(x){var X=mk(x);X.rows.push(R);X.plan+=r.qty;X.pool=r.m;if(dn)X.down=true})}  // pool lines are shared by the available members
+    else{var X=mk(r.m);X.rows.push(R);X.plan+=r.qty;if(!avail(M,r.m,day,shift))X.down=true}});
   Object.keys(ms).forEach(function(id){res.mach[id]=ms[id]});
   var dt=10,O=M.oven,ov=st.oven;
   function key(s,part,inp){return (inp?s.inKey:s.outKey)+'|'+part}
@@ -112,6 +116,7 @@ function runShift(M,st,day,shift,trace){
   function room(s){var mx=stockMax(M,s.out);return mx==null||(st.stock[key(s,s.part,0)]||0)<mx}
   for(var t=0;t<T;t+=dt){
     Object.keys(ms).forEach(function(id){var X=ms[id],m=M.machines[id],G=C.groups[m.crew]||{ct:1,scrap:1,co:1,stopped:false};
+      if(X.down){X.st='DOWN';X.t.DOWN+=dt;X.cur=X.rows[0];return}
       if(m.mode==='Oven'){X.st=ovenTick(t)?'RUN':'IDLE';X.t[X.st]+=dt;return}
       if(t<X.busy){X.t[X.st]+=dt;return}
       if(X.phase){var ph=X.phase;X.phase=null;
