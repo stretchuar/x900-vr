@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>X900 Plan View</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* One deliberate look, shared with the 3D viewer: dark blueprint, cyan ink, amber accent. */
+:root{color-scheme:dark;--bg:#030b14;--panel:rgba(6,20,34,.94);--edge:#1f4058;--ink:#e2f5ff;--dim:#8bb3c9;--acc:#ffb43a;--cy:#8fe3ff;
+  --head:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 var(--mono);overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.bar{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));
+  display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:linear-gradient(var(--bg),rgba(3,11,20,.85) 70%,transparent);pointer-events:none}
+.bar>*{pointer-events:auto}
+h1{font:600 22px/1 var(--head);letter-spacing:.18em;margin:0 8px 0 0;white-space:nowrap}
+h1 small{display:block;font:11px var(--mono);letter-spacing:.04em;color:var(--dim);margin-top:2px}
+select,button,a.btn{font:500 12px var(--mono);color:var(--ink);background:#081a2b;border:1px solid var(--edge);min-height:32px;padding:0 10px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button[aria-pressed=true]{background:var(--cy);color:#04101c;border-color:var(--cy)}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#scrub{width:min(240px,40vw);accent-color:var(--acc)}
+#clock{font:600 18px var(--head);letter-spacing:.08em;min-width:118px}
+.fam{border-left:6px solid var(--c)}
+.fam[aria-pressed=false]{opacity:.45}
+.fam[aria-pressed=true]{background:#081a2b;color:var(--ink);border-color:var(--edge);border-left-color:var(--c)}
+.kpi{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100vw - 24px)}
+.kpi div{background:var(--panel);border:1px solid var(--edge);padding:5px 9px;font-size:11px;color:var(--dim)}
+.kpi b{display:block;font:600 18px/1.1 var(--head);color:var(--ink)}
+.legend{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--edge);padding:6px 9px;font-size:11px;color:var(--dim);line-height:1.8}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+#det{position:fixed;right:max(12px,env(safe-area-inset-right,0px));top:var(--top,110px);width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - var(--top,110px) - 80px);overflow:auto;background:var(--panel);border:1px solid var(--edge);padding:12px 14px}
+#det h2{font:600 22px/1.05 var(--head);letter-spacing:.06em;margin:0 0 4px;text-wrap:balance}
+#det table{border-collapse:collapse;width:100%;font-size:11px;margin-top:6px}#det td,#det th{text-align:left;padding:2px 4px 2px 0;border-top:1px solid var(--edge)}#det th{color:var(--dim);font-weight:400}
+.pp{display:inline-block;border:1px solid;padding:1px 6px;margin:2px 3px 0 0;font-size:11px}
+.x{float:right}
+.dim{color:var(--dim)}
+@media (max-width:640px){h1{font-size:18px}h1 small{display:none}.legend{display:none}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Top-down plan of the X900 area with machines, live status cards and product flow lines"></canvas>
+<div class="bar" id="bar">
+  <h1>X900 PLAN VIEW<small>top down · same simulator as the 3D</small></h1>
+  <div class="grp">
+    <select id="day" aria-label="Day"><option>Mon</option><option>Tue</option><option>Wed</option><option selected>Thu</option><option>Fri</option></select>
+    <select id="shift" aria-label="Shift"><option>S1</option><option>S2</option><option>S3</option></select>
+    <select id="lab" aria-label="Labour scenario"><option value="roster">As rostered</option><option value="u25">25% unskilled</option><option value="u50">50% unskilled</option><option value="new">New team</option></select>
+    <button id="go">Launch</button>
+  </div>
+  <div class="grp">
+    <button id="play" aria-pressed="false">▶ Play</button>
+    <select id="speed" aria-label="Speed"><option value="60">x60</option><option value="300" selected>x300</option><option value="1200">x1200</option></select>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time through the shift">
+    <span id="clock">--:--</span>
+  </div>
+  <div class="grp" id="fams" role="group" aria-label="Product flows"></div>
+  <div class="grp">
+    <button id="all" aria-pressed="false" title="Show routes not planned this shift">All routes</button>
+    <button id="fit">Fit plant</button>
+    <a class="btn" href="./">3D view</a>
+  </div>
+</div>
+<div class="kpi" id="kpi"></div>
+<div class="legend" id="legend"></div>
+<div id="det" hidden></div>
+<script id="dim" type="application/json">__DIM__</script>
+<script id="planP" type="text/plain">__PLANP__</script>
+<script id="planL" type="text/plain">__PLANL__</script>
+<script id="cfg" type="application/json">__CONFIG__</script>
+<script>__SIM__</script>
+<script>
+(function(){
+'use strict';
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var DIM=JSON.parse($('dim').textContent), CFG=JSON.parse($('cfg').textContent);
+var cv=$('cv'),cx=cv.getContext('2d'),DPR=1,VW=0,VH=0;
+var FAM={DP:['DP door panel','#8fe3ff'],LT:['LT lower trims','#ffb43a'],UT:['UT upper trims','#c49bff'],TRIM:['NIS trim sets','#ff6b9a'],INJ:['Injected substrates','#7fe0a8']};
+var STC={RUN:['RUNNING','#2fd17a'],CHG:['TOOL CHANGE','#ffb43a'],STARVED:['STARVED','#5aa9ff'],BLOCKED:['BLOCKED','#b48cff'],NOOP:['NO OPERATOR','#ff4d5e'],DONE:['PLAN DONE','#7fd8a8'],IDLE:['IDLE','#55687a']};
+var LVC={0:'#55606e',1:'#ff4d5e',2:'#ffb43a',3:'#2fd17a',4:'#8fe3ff'};
+var S={day:'Thu',shift:'S1',labour:'roster',speed:300,play:false,simT:0,famOn:{DP:1,LT:1,UT:1,TRIM:1,INJ:1},all:false,sel:null,
+  view:{x:0,y:0,k:10},model:null,run:null,res:null,edges:[],nodes:{},cards:[]};
+
+/* ---------- plan linework ---------- */
+function decode(id,x0,y0){var s=atob($(id).textContent.trim()),n=s.length>>1,v=new Int16Array(n),i;for(i=0;i<n;i++){var u=s.charCodeAt(2*i)|(s.charCodeAt(2*i+1)<<8);v[i]=u>32767?u-65536:u}
+  var o=new Float32Array(n);for(i=0;i<n;i+=4){o[i]=x0+v[i]/100;o[i+1]=y0+v[i+1]/100;o[i+2]=x0+v[i+2]/100;o[i+3]=y0+v[i+3]/100}return o}
+var PLAN=[decode('planP',1003,675),decode('planL',926,722)];
+
+/* ---------- machine shapes from the dimension set ---------- */
+var SHAPES={},BOX={};
+DIM.machines.forEach(function(m){if(m.area==='finish')return;var floor=[],over=[];
+  (m.parts||[]).forEach(function(p){if(p.kind==='lines'||p.kind==='swing'||!p.box)return;
+    var rings=p.poly&&p.poly.length?p.poly:[[[p.box[0],p.box[1]],[p.box[0]+p.box[2],p.box[1]],[p.box[0]+p.box[2],p.box[1]+p.box[3]],[p.box[0],p.box[1]+p.box[3]]]];
+    ((p.z0||0)>=1.8?over:floor).push.apply((p.z0||0)>=1.8?over:floor,rings)});
+  if(!floor.length){var b=m.box;floor.push([[b[0],b[1]],[b[0]+b[2],b[1]],[b[0]+b[2],b[1]+b[3]],[b[0],b[1]+b[3]]])}
+  SHAPES[m.id]={floor:floor,over:over,m:m};BOX[m.id]=m.box});
+var EXT=(function(){var a=[1e9,1e9,-1e9,-1e9];DIM.machines.forEach(function(m){var b=m.box;a[0]=Math.min(a[0],b[0]);a[1]=Math.min(a[1],b[1]);a[2]=Math.max(a[2],b[0]+b[2]);a[3]=Math.max(a[3],b[1]+b[3])});return a})();
+
+function prodExt(){var a=[1e9,1e9,-1e9,-1e9];DIM.machines.forEach(function(m){if(m.area!=='P')return;var b=m.box;a[0]=Math.min(a[0],b[0]);a[1]=Math.min(a[1],b[1]);a[2]=Math.max(a[2],b[0]+b[2]);a[3]=Math.max(a[3],b[1]+b[3])});return a[0]<1e9?a:EXT}
+/* ---------- model + nodes ---------- */
+function prepare(){
+  S.model=XSim.prepare(CFG,{labour:S.labour});var M=S.model;S.nodes={};
+  var off=M.order.filter(function(id){var m=M.machines[id];return !m.ids3d.length&&m.mode!=='Pool'&&m.mode!=='None'}),ox=EXT[0]+4;
+  M.order.forEach(function(id){var m=M.machines[id];
+    if(m.ids3d.length&&BOX[m.ids3d[0]]){var b=BOX[m.ids3d[0]];S.nodes[id]={x:b[0]+b[2]/2,y:b[1]+b[3]/2,box:b,d3:m.ids3d}}});
+  Object.keys(M.pools).forEach(function(p){var mem=M.pools[p].map(function(x){return S.nodes[x]}).filter(Boolean);if(mem.length)S.nodes[p]={x:mem.reduce(function(s,n){return s+n.x},0)/mem.length,y:mem.reduce(function(s,n){return s+n.y},0)/mem.length,pool:true}});
+  // off-layout stations sit next to the machines they work with (notional positions, dashed)
+  var NEAR={INJ:['P100',-7,-3],FIND:['PUNCH1',0,-5],FINM:['WJ',0,-5],KIT:['DPU',7,0],PACK:['HARX',6,-4]},used=[];
+  off.forEach(function(id,i){var r=NEAR[id],b=r&&S.nodes[r[0]],x,y;if(b){x=b.x+r[1];y=b.y+r[2]}else{x=ox+i*9;y=EXT[1]-7}
+    used.forEach(function(u){if(Math.abs(u[0]-x)<5&&Math.abs(u[1]-y)<3)y-=3.2});used.push([x,y]);
+    S.nodes[id]={x:x,y:y,box:[x-2,y-1.2,4,2.4],off:true}});
+  d3map();
+}
+function famOf(p){var q=S.model.parts[p];return q?(q.fam==='TRIM'?'TRIM':q.fam):'DP'}
+function buildEdges(){
+  var M=S.model,E={},rowsNow=S.run&&S.run.mach?S.run:null;
+  function qty(part,m){if(!rowsNow)return 0;var t=0;M.plan.forEach(function(r){if(r.day===S.day&&r.shift===S.shift&&r.part===part&&r.m===m)t+=r.qty});return t}
+  function add(a,b,f,q,part){if(!a||!b||a===b||!S.nodes[a]||!S.nodes[b])return;var k=a+'>'+b+'>'+f;var e=E[k]=E[k]||{a:a,b:b,f:f,q:0,parts:{}};e.q+=q;e.parts[part]=1}
+  var lastOf={},firstOf={};
+  Object.keys(M.route).forEach(function(p){var rs=M.route[p];firstOf[p]=rs[0];lastOf[p]=rs[rs.length-1];
+    for(var i=1;i<rs.length;i++)add(rs[i-1].m,rs[i].m,famOf(p),qty(p,rs[i-1].m),p);
+    rs.forEach(function(s){s.extra.forEach(function(e){var sub=e.k.split('|')[1],r=M.route[sub];if(r)add(r[r.length-1].m,s.m,'INJ',qty(sub,r[r.length-1].m),sub)})})});
+  Object.keys(M.bom).forEach(function(par){var f=firstOf[par];if(!f)return;M.bom[par].forEach(function(c){var l=lastOf[c.c];if(l)add(l.m,f.m,famOf(c.c),qty(c.c,l.m),c.c)})});
+  // offset parallel flows between the same pair so families sit side by side
+  var pair={};S.edges=Object.keys(E).map(function(k){return E[k]});
+  S.edges.forEach(function(e){var k=[e.a,e.b].sort().join('|');(pair[k]=pair[k]||[]).push(e)});
+  Object.keys(pair).forEach(function(k){var L=pair[k];L.forEach(function(e,i){e.off=(i-(L.length-1)/2)*1.1+.9})});
+}
+
+/* ---------- launch ---------- */
+function launch(){
+  prepare();S.res=XSim.runWeek(S.model,{trace:{day:S.day,shift:S.shift}});S.run=S.res.traceShift;S.simT=0;
+  buildEdges();kpis();if(S.sel)detail(S.sel);draw();
+}
+function snap(){var R=S.run;if(!R||!R.trace||!R.trace.length)return null;return R.trace[Math.max(0,Math.min(R.trace.length-1,Math.floor(S.simT/60)))]}
+function clock(t){var sh=S.model.shifts[S.day+' '+S.shift],p=((sh&&sh.start)||'06:00').split(':'),m=(+p[0])*60+(+p[1])+Math.floor(t/60);m=((m%1440)+1440)%1440;return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+function kpis(){var R=S.run;if(!R||!R.mach){$('kpi').innerHTML='<div><b>—</b>no production on '+S.day+' '+S.shift+'</div>';return}
+  var plan=0,good=0,scr=0,pp={};Object.keys(R.mach).forEach(function(id){var X=R.mach[id];if(!X.pool||!pp[X.pool])plan+=X.plan;if(X.pool)pp[X.pool]=1;good+=X.good;scr+=X.scrap});
+  var need=0,have=0;Object.keys(R.crew.groups).forEach(function(g){need+=R.crew.groups[g].need;have+=R.crew.groups[g].people.length});
+  var sh=R.dem.filter(function(d){return d.short}).map(function(d){return d.part+' −'+d.short}).join(', ');
+  $('kpi').innerHTML='<div><b>'+Object.keys(R.mach).length+'</b>machines</div><div><b>'+R.co.length+'</b>tool changes</div><div><b>'+have+'/'+need+'</b>people</div><div><b>'+good+' / '+plan+'</b>good / plan</div><div><b>'+scr+'</b>scrap</div>'+(sh?'<div style="border-color:#ff4d5e"><b style="color:#ff8a95">'+esc(sh)+'</b>customer short</div>':'')}
+
+/* ---------- view ---------- */
+function W2S(x,y){return [(x-S.view.x)*S.view.k+VW/2,-(y-S.view.y)*S.view.k+VH/2]}
+function S2W(px,py){return [(px-VW/2)/S.view.k+S.view.x,-(py-VH/2)/S.view.k+S.view.y]}
+var fitAll=false;function fit(){var top=$('bar').getBoundingClientRect().bottom,E=fitAll?EXT:prodExt(),x0=E[0]-2,x1=E[2]+2,y0=E[1]-6,y1=E[3]+2;fitAll=!fitAll;$('fit').textContent=fitAll?'Fit plant':'Fit production';
+  S.view.k=Math.min(VW/(x1-x0),(VH-top-60)/(y1-y0));S.view.x=(x0+x1)/2;S.view.y=(y0+y1)/2-(top-40)/2/S.view.k;draw()}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);VW=innerWidth;VH=innerHeight;cv.width=VW*DPR;cv.height=VH*DPR;cx.setTransform(DPR,0,0,DPR,0,0);
+  document.documentElement.style.setProperty('--top',Math.round($('bar').getBoundingClientRect().bottom+6)+'px')}
+
+/* ---------- drawing ---------- */
+function poly(rings){cx.beginPath();rings.forEach(function(r){r.forEach(function(p,i){var s=W2S(p[0],p[1]);i?cx.lineTo(s[0],s[1]):cx.moveTo(s[0],s[1])});cx.closePath()})}
+var D3MAP={};function d3map(){D3MAP={};var M=S.model;Object.keys(M.machines).forEach(function(k){M.machines[k].ids3d.forEach(function(d,i){D3MAP[d]={mid:k,primary:i===0}})})}
+function curve(e){var A=S.nodes[e.a],B=S.nodes[e.b],a=W2S(A.x,A.y),b=W2S(B.x,B.y),dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,
+  bend=Math.min(60,L*.18)+e.off*Math.max(4,S.view.k*.9);return {a:a,b:b,c:[(a[0]+b[0])/2-dy/L*bend,(a[1]+b[1])/2+dx/L*bend],L:L}}
+function qpt(c,t){var u=1-t;return [u*u*c.a[0]+2*u*t*c.c[0]+t*t*c.b[0],u*u*c.a[1]+2*u*t*c.c[1]+t*t*c.b[1]]}
+var T0=performance.now();
+function draw(){
+  var sn=snap(),M=S.model,k=S.view.k,now=performance.now();
+  cx.fillStyle='#030b14';cx.fillRect(0,0,VW,VH);
+  // grid every 5 m
+  cx.strokeStyle='rgba(143,227,255,.05)';cx.lineWidth=1;cx.beginPath();var g0=S2W(0,VH),g1=S2W(VW,0);
+  if(k>3){for(var gx=Math.ceil(g0[0]/5)*5;gx<g1[0];gx+=5){var s1=W2S(gx,0);cx.moveTo(s1[0],0);cx.lineTo(s1[0],VH)}for(var gy=Math.ceil(g0[1]/5)*5;gy<g1[1];gy+=5){var s2=W2S(0,gy);cx.moveTo(0,s2[1]);cx.lineTo(VW,s2[1])}}cx.stroke();
+  // plan linework
+  cx.strokeStyle='rgba(143,227,255,.16)';cx.lineWidth=1;cx.beginPath();
+  PLAN.forEach(function(a){for(var i=0;i<a.length;i+=4){var p=W2S(a[i],a[i+1]),q=W2S(a[i+2],a[i+3]);cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1])}});cx.stroke();
+  // machines
+  Object.keys(SHAPES).forEach(function(id){var sh=SHAPES[id],mp=D3MAP[id],d=mp&&sn&&sn.m[mp.mid],st=d?d.st:(S.run&&mp&&S.run.mach&&S.run.mach[mp.mid]?'IDLE':'IDLE'),col=STC[st][1],used=!!d,sel=S.sel&&mp&&S.sel===mp.mid;
+    poly(sh.floor);cx.fillStyle=used?hexA(col,.16):'rgba(85,104,122,.06)';cx.fill('evenodd');cx.lineWidth=sel?2.5:used?1.6:1;cx.strokeStyle=sel?'#ffb43a':used?col:'rgba(143,227,255,.35)';cx.stroke();
+    if(sh.over.length){cx.setLineDash([4,4]);poly(sh.over);cx.lineWidth=1;cx.strokeStyle='rgba(143,227,255,.3)';cx.stroke();cx.setLineDash([])}});
+  // off-layout machines
+  Object.keys(S.nodes).forEach(function(id){var n=S.nodes[id];if(!n.off)return;var d=sn&&sn.m[id],st=d?d.st:'IDLE',col=STC[st][1],b=n.box,p=W2S(b[0],b[1]+b[3]);
+    cx.setLineDash([5,4]);cx.strokeStyle=d?col:'rgba(143,227,255,.35)';cx.fillStyle=d?hexA(col,.12):'rgba(85,104,122,.06)';cx.lineWidth=S.sel===id?2.5:1.4;
+    cx.beginPath();cx.rect(p[0],p[1],b[2]*k,b[3]*k);cx.fill();cx.stroke();cx.setLineDash([])});
+  cx.fillStyle='rgba(139,179,201,.75)';cx.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');Object.keys(S.nodes).forEach(function(id){var n=S.nodes[id];if(!n.off||k<6)return;var p=W2S(n.box[0],n.box[1]);cx.fillText('off layout',p[0],p[1]+12)});
+  // flows
+  var tt=(now-T0)/1000;
+  S.edges.forEach(function(e){if(!S.famOn[e.f])return;var on=e.q>0;if(!on&&!S.all)return;var c=curve(e),col=FAM[e.f][1],w=on?Math.max(1.5,Math.min(7,1+e.q/25)):1;
+    cx.strokeStyle=hexA(col,on?.55:.18);cx.lineWidth=w;cx.beginPath();cx.moveTo(c.a[0],c.a[1]);cx.quadraticCurveTo(c.c[0],c.c[1],c.b[0],c.b[1]);cx.stroke();
+    // arrow head at 55 %
+    var p=qpt(c,.55),q=qpt(c,.58),ang=Math.atan2(q[1]-p[1],q[0]-p[0]),hs=4+w;cx.fillStyle=hexA(col,on?.9:.3);cx.beginPath();cx.moveTo(q[0]+Math.cos(ang)*hs,q[1]+Math.sin(ang)*hs);
+    cx.lineTo(q[0]+Math.cos(ang+2.5)*hs,q[1]+Math.sin(ang+2.5)*hs);cx.lineTo(q[0]+Math.cos(ang-2.5)*hs,q[1]+Math.sin(ang-2.5)*hs);cx.fill();
+    // moving parts while the source runs
+    var src=sn&&sn.m[e.a];if(!src&&S.model.pools[e.a])S.model.pools[e.a].forEach(function(x){if(sn&&sn.m[x]&&sn.m[x].st==='RUN')src={st:'RUN'}});
+    if(on&&src&&src.st==='RUN'){var n=Math.max(1,Math.min(6,Math.round(e.q/20))),sp=(S.play?.25:.08);cx.fillStyle=col;
+      for(var i=0;i<n;i++){var t=((tt*sp*(140/Math.max(60,c.L)))+i/n)%1,pt=qpt(c,t);cx.beginPath();cx.arc(pt[0],pt[1],2+w/2.5,0,6.283);cx.fill()}}});
+  cards(sn);
+  // clock
+  if(S.run&&S.run.net){$('clock').textContent=S.day+' '+S.shift+' '+clock(S.simT);var sc=$('scrub');if(document.activeElement!==sc)sc.value=String(Math.round(1000*S.simT/(S.run.net*60)))}
+}
+function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
+
+/* ---------- status cards ---------- */
+function cards(sn){
+  var M=S.model,k=S.view.k,full=k>=13,list=[],placed=[];S.cards=[];
+  Object.keys(S.nodes).forEach(function(id){var n=S.nodes[id],m=M.machines[id];if(n.pool||!m||m.mode==='None')return;var d=sn&&sn.m[id];if(!d&&!S.all&&S.run&&S.run.mach)return;list.push({id:id,n:n,m:m,d:d})});
+  list.sort(function(a,b){return b.n.y-a.n.y});
+  var mono=getComputedStyle(document.body).getPropertyValue('--mono'),head=getComputedStyle(document.body).getPropertyValue('--head');
+  list.forEach(function(c){var b=c.n.box,top=W2S(b[0]+b[2]/2,b[1]+b[3]),bot=W2S(b[0]+b[2]/2,b[1]),w=full?184:118,h=full?92:38;
+    var x=top[0]-w/2,y=top[1]-h-10,tries=0;function hit(){return placed.some(function(p){return x<p[0]+p[2]+4&&x+w+4>p[0]&&y<p[1]+p[3]+4&&y+h+4>p[1]})}
+    while(hit()&&tries<14){y-=h*.55;tries++}if(hit()){y=bot[1]+10;tries=0;while(hit()&&tries<14){y+=h*.55;tries++}}
+    placed.push([x,y,w,h]);S.cards.push({id:c.id,r:[x,y,w,h]});
+    var d=c.d,st=d?d.st:'IDLE',col=STC[st][1],sel=S.sel===c.id;
+    cx.strokeStyle=hexA(col,.5);cx.lineWidth=1;cx.beginPath();cx.moveTo(x+w/2,y+(y<top[1]?h:0));cx.lineTo(top[0],y<top[1]?top[1]:bot[1]);cx.stroke();
+    cx.fillStyle='rgba(4,14,26,.92)';cx.fillRect(x,y,w,h);cx.strokeStyle=sel?'#ffb43a':col;cx.lineWidth=sel?2:1.2;cx.strokeRect(x+.5,y+.5,w-1,h-1);cx.fillStyle=col;cx.fillRect(x,y,4,h);
+    var name=(c.m.name||c.id).replace(/\s*\(.*?\)\s*/g,' ').trim();
+    cx.fillStyle='#fff';cx.font='600 '+(full?15:12)+'px '+head;cx.fillText(fitTxt(name.toUpperCase(),w-14),x+9,y+(full?16:13));
+    if(!d){cx.fillStyle='#7f93a5';cx.font='10px '+mono;cx.fillText('not in this plan',x+9,y+(full?32:28));return}
+    cx.font='600 '+(full?11:10)+'px '+mono;cx.fillStyle=col;cx.fillText(STC[st][0],x+9,y+(full?31:26));
+    var gp=d.good+'/'+d.plan;cx.fillStyle='#e2f5ff';cx.textAlign='right';cx.fillText(gp,x+w-7,y+(full?31:26));cx.textAlign='left';
+    var pr=Math.min(1,d.plan?d.good/d.plan:0);cx.fillStyle='rgba(143,227,255,.15)';cx.fillRect(x+9,y+(full?36:30),w-16,3);cx.fillStyle='#2fd17a';cx.fillRect(x+9,y+(full?36:30),(w-16)*pr,3);
+    if(!full)return;
+    cx.font='10px '+mono;cx.fillStyle='#9fc3d8';
+    cx.fillText(fitTxt((d.tool||'—')+'  '+(d.part?partName(d.part):''),w-16),x+9,y+52);
+    var R=S.run.mach[c.id],cur=R&&R.rows.find(function(q){return q.r.part===d.part})||R&&R.rows[0],tgt=cur?XSim.ctOf(M,cur.s):null,dev=d.ct&&tgt?(d.ct-tgt)/tgt:0;
+    cx.fillStyle=st==='RUN'?(dev>.05?'#ff4d5e':dev>0?'#ffb43a':'#2fd17a'):'#7f93a5';cx.fillText('CT '+(d.ct&&st==='RUN'?Math.round(d.ct)+'s':'—')+'/'+(tgt?Math.round(tgt)+'s':'—'),x+9,y+67);
+    var oee=Math.round(100*(d.run||0)/Math.max(60,sn.t)*(d.good/Math.max(1,d.good+d.scrap)));cx.fillStyle='#e2f5ff';cx.textAlign='right';cx.fillText('scr '+d.scrap+' · OEE '+oee+'%',x+w-7,y+67);cx.textAlign='left';
+    var g=S.run.crew&&S.run.crew.groups[c.m.crew];if(g&&g.people.length){var px=x+9;g.people.slice(0,8).forEach(function(p){cx.fillStyle=LVC[p.lv];cx.fillRect(px,y+76,8,8);px+=11});cx.fillStyle='#9fc3d8';cx.fillText(g.people.length+(g.short?' (short '+g.short+')':''),px+2,y+84)}
+    else if(c.m.ops===0){cx.fillStyle='#7f93a5';cx.fillText('no own operator',x+9,y+84)}
+  });
+}
+function fitTxt(s,w){if(cx.measureText(s).width<=w)return s;while(s.length>3&&cx.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'}
+function partName(p){var q=S.model.parts[p];return q?q.name:p}
+
+/* ---------- detail panel ---------- */
+function detail(id){var el=$('det');if(!id){el.hidden=true;return}var M=S.model,m=M.machines[id],R=S.run&&S.run.mach&&S.run.mach[id],sn=snap(),d=sn&&sn.m[id];
+  var h='<button class="x" id="dx" aria-label="Close">✕</button><h2>'+esc(m.name)+'</h2><div class="dim">'+esc(id)+(m.pool?' · pool '+esc(m.pool):'')+' · '+esc(m.mode)+'</div>';
+  if(d)h+='<p><b style="color:'+STC[d.st][1]+'">'+STC[d.st][0]+'</b> · '+esc(d.tool||'')+' · '+esc(d.part?partName(d.part):'')+'</p>';
+  if(R){h+='<table><tr><th>Part</th><th>Tool</th><th>Qty</th><th>Good</th></tr>'+R.rows.map(function(q){return '<tr><td>'+esc(q.r.part)+'</td><td>'+esc(q.r.tool)+'</td><td>'+q.r.qty+'</td><td>'+q.done+'</td></tr>'}).join('')+'</table>';
+    var co=S.run.co.filter(function(c){return c.m===id});if(co.length)h+='<p class="dim">Tool changes: '+co.map(function(c){return clock(c.t0)+' '+esc(c.from)+' → '+esc(c.to)}).join(' · ')+'</p>';
+    var g=S.run.crew.groups[m.crew];if(g)h+='<p>Crew '+esc(m.crew)+': '+g.people.map(function(p){return '<span class="pp" style="border-color:'+LVC[p.lv]+'">'+p.id+' L'+p.lv+'</span>'}).join('')+(g.short?' <b style="color:#ff8a95">short '+g.short+'</b>':'')+'</p>'}
+  else h+='<p class="dim">Not in the plan for '+S.day+' '+S.shift+'.</p>';
+  var ins=S.edges.filter(function(e){return e.b===id&&e.q>0}),outs=S.edges.filter(function(e){return e.a===id&&e.q>0});
+  if(ins.length||outs.length)h+='<p class="dim">From: '+ins.map(function(e){return '<span style="color:'+FAM[e.f][1]+'">'+esc(e.a)+'</span>'}).join(', ')+'<br>To: '+outs.map(function(e){return '<span style="color:'+FAM[e.f][1]+'">'+esc(e.b)+'</span>'}).join(', ')+'</p>';
+  el.innerHTML=h;el.hidden=false;$('dx').onclick=function(){S.sel=null;detail(null);draw()}}
+
+/* ---------- input ---------- */
+var drag=null,pts={};
+cv.addEventListener('pointerdown',function(e){cv.setPointerCapture(e.pointerId);pts[e.pointerId]=[e.clientX,e.clientY];drag={x:e.clientX,y:e.clientY,vx:S.view.x,vy:S.view.y,moved:false,d0:null,k0:S.view.k}});
+cv.addEventListener('pointermove',function(e){if(!drag||!pts[e.pointerId])return;pts[e.pointerId]=[e.clientX,e.clientY];var ids=Object.keys(pts);
+  if(ids.length===2){var a=pts[ids[0]],b=pts[ids[1]],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(!drag.d0)drag.d0=dd;S.view.k=Math.max(2,Math.min(80,drag.k0*dd/drag.d0));drag.moved=true;draw();return}
+  var dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;S.view.x=drag.vx-dx/S.view.k;S.view.y=drag.vy+dy/S.view.k;draw()});
+function up(e){delete pts[e.pointerId];if(drag&&!drag.moved&&Object.keys(pts).length===0)pick(e.clientX,e.clientY);if(!Object.keys(pts).length)drag=null}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(e){delete pts[e.pointerId];drag=null});
+cv.addEventListener('wheel',function(e){e.preventDefault();var w0=S2W(e.clientX,e.clientY);S.view.k=Math.max(2,Math.min(80,S.view.k*Math.exp(-e.deltaY*.0015)));var w1=S2W(e.clientX,e.clientY);S.view.x+=w0[0]-w1[0];S.view.y+=w0[1]-w1[1];draw()},{passive:false});
+function pick(px,py){var hit=null;S.cards.forEach(function(c){var r=c.r;if(px>=r[0]&&px<=r[0]+r[2]&&py>=r[1]&&py<=r[1]+r[3])hit=c.id});
+  if(!hit){var w=S2W(px,py);Object.keys(S.nodes).forEach(function(id){var b=S.nodes[id].box;if(b&&w[0]>=b[0]&&w[0]<=b[0]+b[2]&&w[1]>=b[1]&&w[1]<=b[1]+b[3])hit=id})
+    if(!hit)Object.keys(SHAPES).forEach(function(d){var b=BOX[d];if(w[0]>=b[0]&&w[0]<=b[0]+b[2]&&w[1]>=b[1]&&w[1]<=b[1]+b[3]&&D3MAP[d])hit=D3MAP[d].mid})}
+  S.sel=hit;detail(hit);draw()}
+$('go').onclick=function(){S.day=$('day').value;S.shift=$('shift').value;S.labour=$('lab').value;launch();setPlay(true)};
+function setPlay(on){S.play=on;$('play').setAttribute('aria-pressed',on);$('play').textContent=on?'❚❚ Pause':'▶ Play'}
+$('play').onclick=function(){if(!S.run)launch();if(S.run&&S.simT>=S.run.net*60)S.simT=0;setPlay(!S.play)};
+$('speed').onchange=function(){S.speed=+this.value};
+$('scrub').oninput=function(){if(!S.run||!S.run.net)return;S.simT=(+this.value)/1000*S.run.net*60;setPlay(false);draw();if(S.sel)detail(S.sel)};
+$('all').onclick=function(){S.all=!S.all;this.setAttribute('aria-pressed',S.all);draw()};
+$('fit').onclick=fit;
+$('fams').innerHTML=Object.keys(FAM).map(function(f){return '<button class="fam" style="--c:'+FAM[f][1]+'" data-f="'+f+'" aria-pressed="true" title="'+FAM[f][0]+'">'+f+'</button>'}).join('');
+$('fams').querySelectorAll('button').forEach(function(b){b.onclick=function(){var f=b.getAttribute('data-f');S.famOn[f]=!S.famOn[f];b.setAttribute('aria-pressed',!!S.famOn[f]);draw()}});
+$('legend').innerHTML=Object.keys(FAM).map(function(f){return '<i style="background:'+FAM[f][1]+'"></i>'+FAM[f][0]}).join('<br>')+'<hr style="border:0;border-top:1px solid #1f4058">'+
+  ['RUN','CHG','STARVED','BLOCKED','NOOP','DONE'].map(function(s){return '<i style="background:'+STC[s][1]+'"></i>'+STC[s][0].toLowerCase()}).join('<br>')+'<br><span style="opacity:.8">dashed: overhead platform</span>';
+addEventListener('resize',function(){resize();draw()});
+var last=performance.now(),tick=0;
+function loop(t){var dt=Math.min(.1,(t-last)/1000);last=t;tick++;
+  if(S.play&&S.run&&S.run.net){S.simT+=dt*S.speed;if(S.simT>=S.run.net*60){S.simT=S.run.net*60;setPlay(false)}if(S.sel&&tick%30===0)detail(S.sel)}
+  draw();requestAnimationFrame(loop)}
+resize();launch();fit();requestAnimationFrame(loop);
+window.__plan=S;
+})();
+</script>
+</body>
+</html>
